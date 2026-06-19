@@ -1,0 +1,308 @@
+// ════════════════════════════════════════════════════════════════════════════
+//  custom-theme.script
+// ════════════════════════════════════════════════════════════════════════════
+
+// ─── CONFIGURAÇÃO ─────────────────────────────────────────────────────────────
+// Escolha o estilo do loader:
+//   "ring"  → anel giratório no centro (padrão)
+//   "bar"   → barra de progresso larga centralizada
+LOADER_STYLE = "ring";
+
+// ─── Paleta ──────────────────────────────────────────────────────────────────
+AR = 0.35;  AG = 0.57;  AB = 0.97;   // accent  #5991F8
+ER = 0.96;  EG = 0.34;  EB = 0.34;   // erro    #F55757
+MR = 0.52;  MG = 0.53;  MB = 0.60;   // muted   #858599
+
+// ─── Tela ────────────────────────────────────────────────────────────────────
+SW = Window.GetWidth();
+SH = Window.GetHeight();
+fun mx(w) { return Math.Int((SW - w) / 2); }
+fun my(h) { return Math.Int((SH - h) / 2); }
+
+// ─── Layout (adapta conforme LOADER_STYLE) ────────────────────────────────────
+LOGO_Y  = Math.Int(SH * 0.26);
+CARD_W  = Math.Int(SW * 0.34);
+CARD_H  = 104;
+CARD_X  = mx(CARD_W);
+CARD_Y  = Math.Int(SH * 0.43);
+
+if (LOADER_STYLE == "bar") {
+    BAR_W  = Math.Int(SW * 0.52);
+    BAR_H  = 5;
+    BAR_Y  = Math.Int(SH * 0.52);
+    STAT_Y = BAR_Y - 34;
+} else {
+    RING_CY = Math.Int(SH * 0.50);
+    BAR_W   = Math.Int(SW * 0.28);
+    BAR_H   = 2;
+    BAR_Y   = Math.Int(SH * 0.70);
+    STAT_Y  = RING_CY + 58;
+}
+BAR_X = mx(BAR_W);
+
+// ─── Wallpaper ───────────────────────────────────────────────────────────────
+bg_src = Image("wallpaper.png");
+if (bg_src) {
+    sx = SW / bg_src.GetWidth();
+    sy = SH / bg_src.GetHeight();
+    s  = Math.Max(sx, sy);
+    nw = Math.Int(bg_src.GetWidth()  * s);
+    nh = Math.Int(bg_src.GetHeight() * s);
+    bg_s = Sprite(bg_src.Scale(nw, nh));
+    bg_s.SetX(Math.Int((SW - nw) / 2));
+    bg_s.SetY(Math.Int((SH - nh) / 2));
+    bg_s.SetZ(-100);
+} else {
+    fb  = Image.New(SW, SH);
+    ctx = fb.GetContext();
+    ctx.SetSourceRGBA(0.05, 0.06, 0.10, 1);
+    ctx.Paint();
+    Sprite(fb).SetZ(-100);
+}
+
+// ─── Overlay em dois planos ───────────────────────────────────────────────────
+// Plano global
+ov1 = Image.New(SW, SH);
+c   = ov1.GetContext();
+c.SetSourceRGBA(0, 0, 0, 0.52);
+c.Paint();
+Sprite(ov1).SetZ(-90);
+
+// Strip extra-escuro no terço inferior — melhora contraste da barra
+sh = Math.Int(SH * 0.35);
+ov2 = Image.New(SW, sh);
+c   = ov2.GetContext();
+c.SetSourceRGBA(0, 0, 0, 0.32);
+c.Paint();
+ov2_s = Sprite(ov2);
+ov2_s.SetY(SH - sh);
+ov2_s.SetZ(-89);
+
+// ─── Logo (opcional) ──────────────────────────────────────────────────────────
+logo_src = Image("logo.png");
+if (logo_src) {
+    logo_s = Sprite(logo_src);
+    logo_s.SetX(mx(logo_src.GetWidth()));
+    logo_s.SetY(LOGO_Y);
+    logo_s.SetZ(10);
+}
+
+// ─── Anel (somente no modo "ring") ───────────────────────────────────────────
+ring_frozen = 0;
+
+if (LOADER_STYLE == "ring") {
+    RING_C  = 120;
+    RING_SX = mx(RING_C);
+    RING_SY = RING_CY - Math.Int(RING_C / 2);
+
+    RING_NFRAMES = 60;
+    for (ri = 0; ri < RING_NFRAMES; ri++) {
+        ring_image[ri] = Image("ring-" + ri + ".png");
+    }
+
+    ring_s = Sprite(ring_image[0]);
+    ring_s.SetX(RING_SX);
+    ring_s.SetY(RING_SY);
+    ring_s.SetZ(20);
+    ring_fi = 0;
+}
+
+// Progresso (usado no modo "bar" para animação suave)
+bar_displayed = 0;
+bar_target    = 0;
+
+// ─── Texto de status ──────────────────────────────────────────────────────────
+stat_s = Sprite();
+stat_s.SetY(STAT_Y);
+stat_s.SetZ(21);
+stat_s.SetOpacity(0);
+
+fun set_status(text) {
+    if (text == "") { stat_s.SetOpacity(0); return; }
+    img = Image.Text(text, MR, MG, MB, 1, "Sans 11");
+    stat_s.SetImage(img);
+    stat_s.SetX(mx(img.GetWidth()));
+    stat_s.SetOpacity(0.90);
+}
+
+// ─── Barra de progresso ───────────────────────────────────────────────────────
+bar_track = Image.New(BAR_W, BAR_H);
+bt  = bar_track.GetContext();
+bt.SetSourceRGBA(1, 1, 1, 0.12);
+bt.Paint();
+bar_track_s = Sprite(bar_track);
+bar_track_s.SetX(BAR_X);
+bar_track_s.SetY(BAR_Y);
+bar_track_s.SetZ(15);
+
+bar_fill_s = Sprite();
+bar_fill_s.SetX(BAR_X);
+bar_fill_s.SetY(BAR_Y);
+bar_fill_s.SetZ(16);
+
+bar_dot_s = Sprite();
+bar_dot_s.SetZ(17);
+
+fun update_bar(p) {
+    fw = Math.Max(2, Math.Int(BAR_W * p));
+
+    fill = Image.New(fw, BAR_H);
+    fc   = fill.GetContext();
+    fc.SetSourceRGBA(AR, AG, AB, 1);
+    fc.Paint();
+    bar_fill_s.SetImage(fill);
+
+    // Ponto luminoso na ponta do fill
+    dd  = 5;
+    dot = Image.New(dd, dd);
+    dc  = dot.GetContext();
+    dc.SetSourceRGBA(0.82, 0.92, 1, 0.95);
+    dc.Arc(dd / 2, dd / 2, dd / 2, 0, 2 * Math.Pi, 0);
+    dc.Fill();
+    bar_dot_s.SetImage(dot);
+    bar_dot_s.SetX(BAR_X + fw - Math.Int(dd / 2));
+    bar_dot_s.SetY(BAR_Y - Math.Int((dd - BAR_H) / 2));
+}
+
+update_bar(0);
+
+// ─── Card de senha ────────────────────────────────────────────────────────────
+card_active = 0;
+
+card_bg_s   = Sprite(); card_bg_s.SetZ(40);   card_bg_s.SetOpacity(0);
+card_lbl_s  = Sprite(); card_lbl_s.SetZ(41);  card_lbl_s.SetOpacity(0);
+card_dot_s  = Sprite(); card_dot_s.SetZ(42);  card_dot_s.SetOpacity(0);
+card_err_s  = Sprite(); card_err_s.SetZ(43);  card_err_s.SetOpacity(0);
+
+fun render_card(is_err) {
+    c   = Image.New(CARD_W, CARD_H);
+    ctx = c.GetContext();
+
+    // Fundo
+    ctx.SetSourceRGBA(0.04, 0.05, 0.10, 0.93);
+    ctx.Rectangle(0, 0, CARD_W, CARD_H);
+    ctx.Fill();
+
+    // Borda lateral esquerda (3 px) — indicador de estado
+    if (is_err) {
+        ctx.SetSourceRGBA(ER, EG, EB, 1);
+    } else {
+        ctx.SetSourceRGBA(AR, AG, AB, 1);
+    }
+    ctx.Rectangle(0, 0, 3, CARD_H);
+    ctx.Fill();
+
+    // Linha de contorno fina
+    if (is_err) {
+        ctx.SetSourceRGBA(ER, EG, EB, 0.30);
+    } else {
+        ctx.SetSourceRGBA(AR, AG, AB, 0.22);
+    }
+    ctx.SetLineWidth(1);
+    ctx.Rectangle(0.5, 0.5, CARD_W - 1, CARD_H - 1);
+    ctx.Stroke();
+
+    return c;
+}
+
+fun show_password(prompt_text, n) {
+    card_active = 1;
+    ring_frozen = 1;
+    if (LOADER_STYLE == "ring") { ring_s.SetOpacity(0); }
+
+    card_bg_s.SetImage(render_card(0));
+    card_bg_s.SetX(CARD_X);
+    card_bg_s.SetY(CARD_Y);
+    card_bg_s.SetOpacity(1);
+
+    // Label fixo em inglês
+    lbl = Image.Text("Enter password to decrypt", 1, 1, 1, 0.65, "Sans 11");
+    card_lbl_s.SetImage(lbl);
+    card_lbl_s.SetX(mx(lbl.GetWidth()));
+    card_lbl_s.SetY(CARD_Y + 20);
+    card_lbl_s.SetOpacity(1);
+
+    // Asteriscos
+    bstr = "";
+    for (i = 0; i < n; i++) { bstr = bstr + "* "; }
+    if (bstr == "") { bstr = " "; }
+    bi = Image.Text(bstr, AR, AG, AB, 1, "Sans 15");
+    card_dot_s.SetImage(bi);
+    card_dot_s.SetX(mx(bi.GetWidth()));
+    card_dot_s.SetY(CARD_Y + CARD_H - bi.GetHeight() - 18);
+    card_dot_s.SetOpacity(1);
+}
+
+fun hide_card() {
+    card_active = 0;
+    ring_frozen = 0;
+    if (LOADER_STYLE == "ring") { ring_s.SetOpacity(1); }
+    card_bg_s.SetOpacity(0);
+    card_lbl_s.SetOpacity(0);
+    card_dot_s.SetOpacity(0);
+    card_err_s.SetOpacity(0);
+}
+
+fun show_error(msg) {
+    card_bg_s.SetImage(render_card(1));
+    ei = Image.Text(msg, ER, EG, EB, 1, "Sans 11");
+    card_err_s.SetImage(ei);
+    card_err_s.SetX(mx(ei.GetWidth()));
+    card_err_s.SetY(CARD_Y + CARD_H + 12);
+    card_err_s.SetOpacity(1);
+}
+
+// ─── Callbacks Plymouth ───────────────────────────────────────────────────────
+Plymouth.SetBootProgressFunction(fun(d, p) {
+    if (LOADER_STYLE == "ring") {
+        update_bar(p);
+    } else {
+        bar_target = p;
+    }
+});
+
+Plymouth.SetRootMountedFunction(fun() {
+    if (LOADER_STYLE == "ring") {
+        update_bar(1);
+    } else {
+        bar_target = 1;
+    }
+});
+
+Plymouth.SetDisplayPasswordFunction(fun(prompt, bullets) {
+    show_password(prompt, bullets);
+});
+
+Plymouth.SetDisplayNormalFunction(fun() {
+    hide_card();
+});
+
+Plymouth.SetMessageFunction(fun(text) {
+    if (card_active == 0) { set_status(text); }
+});
+
+// ─── Loop de animação ─────────────────────────────────────────────────────────
+Plymouth.SetRefreshFunction(fun() {
+    if (LOADER_STYLE == "ring") {
+        if (ring_frozen == 0) {
+            ring_fi = (ring_fi + 2) % RING_NFRAMES;
+            ring_s.SetImage(ring_image[ring_fi]);
+            ring_s.SetOpacity(1);
+        }
+    } else {
+        // Modo barra: anima suavemente em direção ao target
+        if (card_active == 0) {
+            if (bar_displayed < bar_target) {
+                step = (bar_target - bar_displayed) * 0.08;
+                if (step < 0.002) { step = 0.002; }
+                bar_displayed = bar_displayed + step;
+                if (bar_displayed > bar_target) { bar_displayed = bar_target; }
+                update_bar(bar_displayed);
+            } else if (bar_target == 0 && bar_displayed < 0.12) {
+                // Indeterminado: avança até 12% enquanto boot não começa
+                bar_displayed = bar_displayed + 0.0007;
+                update_bar(bar_displayed);
+            }
+        }
+    }
+});

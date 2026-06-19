@@ -1,0 +1,8 @@
+[Plymouth Theme]
+Name=Custom Theme
+Description=Boot splash with custom wallpaper, animated loader and LUKS password support
+ModuleName=script
+
+[script]
+ImageDir=/usr/share/plymouth/themes/custom-theme
+ScriptFile=/usr/share/plymouth/themes/custom-theme/custom-theme.script
